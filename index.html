@@ -205,6 +205,7 @@
     var g = h("div", { "class": "grid" });
     g.appendChild(tile("✅", "Сьогодні", "відмітити, що приїхало", function () { send({ t: "orders" }); }));
     g.appendChild(tile("📅", "Завтра", "що має приїхати завтра", function () { send({ t: "orders", day: "tomorrow" }); }));
+    g.appendChild(tile("💰", "Оплати", "кому й скільки заплатити сьогодні", function () { send({ t: "payments" }); }));
     app.appendChild(h("h2", null, "Прийом товару"));
     app.appendChild(g);
     app.appendChild(h("p", { "class": "hint", style: "margin:12px 2px" }, "Список прийде в чат бота. Натискайте на позицію: ✅ приїхало, ще раз — ❌ не приїхало. Потім «📨 Готово»."));
@@ -306,6 +307,37 @@
     app.appendChild(h("button", { "class": "btn light", type: "button", onclick: function () { send({ t: "o_cmd", cmd: "orders", date: date }); } }, "Подивитися замовлення на обрану дату"));
   };
 
+  // ---------- власник: оплати
+  VIEWS.payments = function () {
+    clear();
+    app.appendChild(h("button", { "class": "back", onclick: VIEWS.actions }, "← Назад до «Дії»"));
+    var today = new Date(), tmr = new Date(Date.now() + 86400000);
+    var date = isoDate(today);
+    var dateInput = h("input", { type: "date", id: "pd", value: date });
+    var chipT = h("button", { "class": "chip", type: "button", "aria-pressed": "true" }, "Сьогодні");
+    var chipM = h("button", { "class": "chip", type: "button", "aria-pressed": "false" }, "Завтра");
+    function setDate(d) { date = d; dateInput.value = d; chipT.setAttribute("aria-pressed", String(d === isoDate(today))); chipM.setAttribute("aria-pressed", String(d === isoDate(tmr))); }
+    chipT.onclick = function () { setDate(isoDate(today)); };
+    chipM.onclick = function () { setDate(isoDate(tmr)); };
+    dateInput.onchange = function () { if (dateInput.value) setDate(dateInput.value); };
+    var sup = h("input", { type: "text", id: "ps", placeholder: "Наприклад: Балан" });
+    var sum = h("input", { type: "text", id: "pa", inputmode: "decimal", placeholder: "Наприклад: 3390" });
+    var com = h("textarea", { id: "pc", placeholder: "Наприклад: віддати експедитору готівкою", style: "min-height:70px" });
+    var btn = h("button", { "class": "btn", type: "button", disabled: true }, "Додати оплату");
+    function validate() { btn.disabled = !sup.value.trim() || !(parseFloat(sum.value.replace(/\s/g, "").replace(",", ".")) > 0); }
+    sup.oninput = validate; sum.oninput = validate;
+    btn.onclick = function () { send({ t: "o_payment", date: date, supplier: sup.value.trim(), amount: sum.value.trim(), comment: com.value.trim() }); };
+    app.appendChild(h("div", { "class": "card" },
+      h("h2", { style: "margin-top:0" }, "Нова оплата"),
+      h("div", { "class": "chips" }, chipT, chipM),
+      h("label", { "for": "pd" }, "Дата оплати"), dateInput,
+      h("label", { "for": "ps" }, "Постачальник"), sup,
+      h("label", { "for": "pa" }, "Сума, грн"), sum,
+      h("label", { "for": "pc" }, "Коментар (за потреби)"), com, btn,
+      h("p", { "class": "hint" }, "Товарознавці одразу отримають оплату з кнопкою «✅ Оплачено». Коли оплатять — вам прийде повідомлення.")));
+    app.appendChild(h("button", { "class": "btn light", type: "button", onclick: function () { send({ t: "o_cmd", cmd: "payments", date: date }); } }, "Список оплат на обрану дату"));
+  };
+
   // ---------- власник: дії
   VIEWS.actions = function () {
     clear();
@@ -315,6 +347,7 @@
     g.appendChild(tile("📋", "Таблиця оцінювання", "за поточний місяць", function () { send({ t: "o_cmd", cmd: "eval" }); }));
     g.appendChild(tile("👥", "Працівники", "заявки й видалення", function () { send({ t: "o_cmd", cmd: "staff" }); }));
     g.appendChild(tile("🚚", "Прийом сьогодні", "що прийнято, де розбіжності", function () { send({ t: "orders" }); }));
+    g.appendChild(tile("💰", "Оплати", "додати оплату постачальнику", function () { VIEWS.payments(); }));
     app.appendChild(g);
     app.appendChild(h("p", { "class": "hint", style: "margin:12px 2px" }, "Результат прийде в чат бота. Щоб відповісти працівнику — Reply на його повідомлення в чаті."));
   };
