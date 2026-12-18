@@ -93,7 +93,7 @@
 
   // Ті самі розділи й ситуації, що й у боті (bot.py → FORMS)
   var FORMS = [
-    { key: "delivery", ico: "📦", name: "Поставка", title: "Проблема з поставкою", roles: ["merch"],
+    { key: "delivery", ico: "📦", name: "Поставка", title: "Поставка", roles: ["merch", "seller"],
       types: ["Нестача", "Надлишок", "Брак / пошкодження", "Пересорт", "Немає накладної", "Порушена температура", "Малий залишок терміну"],
       fields: [["supplier", "Постачальник", true], ["product", "Товар", true], ["details", "Що саме сталося", false]] },
     { key: "expiry", ico: "⏳", name: "Терміни", title: "Терміни придатності", roles: ["merch", "seller"],
