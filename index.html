@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MaxMarket</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --bg: var(--tg-theme-bg-color, #ffffff);
+    --bg2: var(--tg-theme-secondary-bg-color, #eef1f5);
+    --text: var(--tg-theme-text-color, #16181d);
+    --hint: var(--tg-theme-hint-color, #5f6672);
+    --accent: #1f3a5f;
+    --warn: #b4520f;
+    --ok: #2f7d4f;
+    --line: rgba(127, 140, 160, 0.3);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg2); color: var(--text);
+    font: 16px/1.45 -apple-system, "Segoe UI", Roboto, Inter, sans-serif; }
+  header { background: var(--accent); color: #fff; padding: 16px 16px 14px; }
+  header .k { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: #f6b98a; font-weight: 700; }
+  header h1 { margin: 2px 0 0; font-size: 22px; }
+  nav { position: sticky; top: 0; z-index: 2; display: flex; background: var(--bg); border-bottom: 1px solid var(--line); }
+  nav button { flex: 1; min-height: 48px; border: 0; background: none; color: var(--hint);
+    font: inherit; font-size: 15px; font-weight: 600; border-bottom: 3px solid transparent; }
+  nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  main { padding: 14px 14px 40px; }
+  h2 { font-size: 19px; margin: 4px 2px 12px; }
+  .card { background: var(--bg); border-radius: 14px; padding: 14px; margin-bottom: 12px; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tile { min-height: 92px; border: 0; border-radius: 16px; background: var(--bg); color: var(--text);
+    font: inherit; font-weight: 600; text-align: left; padding: 14px; display: flex; flex-direction: column; gap: 4px; }
+  .tile .ico { font-size: 26px; line-height: 1; }
+  .tile small { color: var(--hint); font-weight: 400; font-size: 13px; line-height: 1.3; }
+  .opt { display: block; width: 100%; min-height: 50px; margin: 0 0 8px; padding: 12px 14px; border: 0;
+    border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; text-align: left; font-weight: 500; }
+  label { display: block; font-weight: 600; margin: 14px 0 6px; }
+  input[type=text], input[type=date], input[type=search], textarea { width: 100%; padding: 12px; border: 1px solid var(--line);
+    border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; }
+  textarea { min-height: 96px; resize: vertical; }
+  .btn { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 52px; margin-top: 14px;
+    border: 0; border-radius: 14px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; font-size: 17px; }
+  .btn.light { background: var(--bg); color: var(--text); border: 1px solid var(--line); font-size: 16px; font-weight: 600; margin-top: 10px; }
+  .btn:disabled { opacity: .45; }
+  .back { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; padding: 6px 0; min-height: 44px; }
+  .hint { color: var(--hint); font-size: 14px; margin: 6px 0 0; }
+  .note { background: #fce6d4; color: #16181d; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-top: 12px; }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { min-height: 42px; padding: 0 16px; border-radius: 21px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--text); font: inherit; font-weight: 600; }
+  .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  details { background: var(--bg); border-radius: 12px; margin-bottom: 8px; }
+  summary { padding: 14px; font-weight: 600; cursor: pointer; }
+  details .a { padding: 0 14px 14px; white-space: pre-line; }
+  .cat { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--hint); font-weight: 700; margin: 18px 2px 8px; }
+  .check { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .check span { flex: 1; }
+  .yn { display: flex; gap: 6px; }
+  .yn button { min-width: 58px; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-weight: 600; }
+  .yn button.on.y { background: var(--ok); border-color: var(--ok); color: #fff; }
+  .yn button.on.n { background: var(--warn); border-color: var(--warn); color: #fff; }
+  .empty { text-align: center; color: var(--hint); padding: 24px 12px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="k" id="hk">MaxMarket</div>
+  <h1>Робочий помічник</h1>
+</header>
+<nav role="tablist" id="tabs"></nav>
+<main id="app"></main>
+
+<script>
+(function () {
+  "use strict";
+  var tg = window.Telegram && window.Telegram.WebApp;
+  if (tg) { tg.ready(); tg.expand(); try { tg.setHeaderColor("#1f3a5f"); } catch (e) {} }
+
+  var params = new URLSearchParams(location.search);
+  var role = ["merch", "seller", "owner"].indexOf(params.get("role")) >= 0 ? params.get("role") : "seller";
+  var ROLE_NAMES = { merch: "Товарознавець", seller: "Продавець", owner: "Власник" };
+  document.getElementById("hk").textContent = "MaxMarket · " + ROLE_NAMES[role];
+
+  var DEFAULT_CL = {
+    merch: ["Немає нерозібраних поставок", "Полиці заповнені, цінники на місці", "Склад прибраний, проходи вільні", "Холодильники: температура в нормі"],
+    seller: ["Каса здана, суми зійшлися", "Касова зона прибрана", "Кошики й візки зібрані", "Холодильники й вітрини чисті"]
+  };
+  var checklist = DEFAULT_CL[role] || [];
+  try { var cl = JSON.parse(params.get("cl") || "null"); if (Array.isArray(cl) && cl.length) checklist = cl; } catch (e) {}
+
+  // Ті самі розділи й ситуації, що й у боті (bot.py → FORMS)
+  var FORMS = [
+    { key: "delivery", ico: "📦", name: "Поставка", title: "Проблема з поставкою", roles: ["merch"],
+      types: ["Нестача", "Надлишок", "Брак / пошкодження", "Пересорт", "Немає накладної", "Порушена температура", "Малий залишок терміну"],
+      fields: [["supplier", "Постачальник", true], ["product", "Товар", true], ["details", "Що саме сталося", false]] },
+    { key: "expiry", ico: "⏳", name: "Терміни", title: "Терміни придатності", roles: ["merch", "seller"],
+      types: ["Термін спливає за 2 дні", "Прострочений товар", "Пошкоджена упаковка", "Холодильник: не та температура"],
+      fields: [["product", "Товар або холодильник", true], ["qty", "Кількість (шт або кг)", false], ["details", "Коментар", false]] },
+    { key: "shelf", ico: "🏷", name: "Полиця / цінник", title: "Полиця або цінник", roles: ["merch", "seller"],
+      types: ["Порожня полиця", "Немає цінника", "Ціна на касі не як на цінику", "Вагова без етикетки"],
+      fields: [["product", "Товар", true], ["details", "Де саме / коментар", false]] },
+    { key: "po", ico: "💻", name: "Питання по ПО", title: "Проблема з програмою", roles: ["merch", "seller"],
+      types: ["Каса не працює / зависла", "Не друкує чек", "Принтер цінників", "Товару немає в програмі", "Ціна в програмі неправильна", "Ваги", "Інше"],
+      fields: [["details", "Що відбувається і що вже пробували", true]] }
+  ];
+
+  var app = document.getElementById("app");
+
+  function h(tag, attrs) {
+    var n = document.createElement(tag);
+    for (var k in (attrs || {})) {
+      var v = attrs[k];
+      if (v == null || v === false) continue;
+      if (k.slice(0, 2) === "on") n[k] = v; else if (k === "text") n.textContent = v; else n.setAttribute(k, v === true ? "" : v);
+    }
+    for (var i = 2; i < arguments.length; i++) {
+      var c = arguments[i];
+      if (c == null || c === false) continue;
+      (Array.isArray(c) ? c : [c]).forEach(function (x) { if (x != null) n.appendChild(typeof x === "string" ? document.createTextNode(x) : x); });
+    }
+    return n;
+  }
+  function haptic() { try { tg.HapticFeedback.selectionChanged(); } catch (e) {} }
+  function send(obj) {
+    var data = JSON.stringify(obj);
+    if (tg && tg.sendData && tg.initDataUnsafe && tg.initDataUnsafe.user) { tg.sendData(data); return; }
+    if (tg && tg.sendData) { try { tg.sendData(data); return; } catch (e) {} }
+    alert("Відкрийте додаток кнопкою «📱 Відкрити додаток MaxMarket» у меню бота.");
+  }
+  function tile(ico, title, sub, onclick) {
+    return h("button", { "class": "tile", type: "button", onclick: function () { haptic(); onclick(); } },
+      h("span", { "class": "ico", "aria-hidden": "true" }, ico), h("span", null, title), sub ? h("small", null, sub) : null);
+  }
+  function clear() { app.innerHTML = ""; window.scrollTo(0, 0); }
+
+  // ---------- вкладки
+  var TABS = role === "owner"
+    ? [["orders", "Замовлення"], ["actions", "Дії"], ["kb", "Регламент"]]
+    : [["report", "Повідомити"], ["kb", "Як зробити"], ["shift", "Кінець зміни"]];
+  var nav = document.getElementById("tabs");
+  TABS.forEach(function (t, i) {
+    nav.appendChild(h("button", { role: "tab", id: "tab-" + t[0], "aria-selected": i === 0 ? "true" : "false",
+      onclick: function () { openTab(t[0]); } }, t[1]));
+  });
+  function openTab(id) {
+    TABS.forEach(function (t) { document.getElementById("tab-" + t[0]).setAttribute("aria-selected", t[0] === id ? "true" : "false"); });
+    haptic();
+    VIEWS[id]();
+  }
+
+  var VIEWS = {};
+
+  // ---------- працівник: повідомити
+  VIEWS.report = function () {
+    clear();
+    var g = h("div", { "class": "grid" });
+    if (role === "merch") {
+      g.appendChild(tile("🚚", "Прийом товару", "що має прийти сьогодні — бот надішле список", function () { send({ t: "orders" }); }));
+    }
+    FORMS.forEach(function (f) {
+      if (f.roles.indexOf(role) < 0) return;
+      g.appendChild(tile(f.ico, f.name, f.title, function () { types(f); }));
+    });
+    app.appendChild(h("p", { "class": "hint", style: "margin:0 2px 10px" }, "Що сталося? Оберіть розділ."));
+    app.appendChild(g);
+  };
+
+  function types(f) {
+    clear();
+    app.appendChild(h("button", { "class": "back", onclick: VIEWS.report }, "← Назад"));
+    app.appendChild(h("h2", null, f.title + ": оберіть ситуацію"));
+    f.types.forEach(function (t) {
+      app.appendChild(h("button", { "class": "opt", type: "button", onclick: function () { haptic(); fields(f, t); } }, t));
+    });
+  }
+
+  function fields(f, type) {
+    clear();
+    app.appendChild(h("button", { "class": "back", onclick: function () { types(f); } }, "← Назад"));
+    var inputs = {}, btn = h("button", { "class": "btn", type: "button" }, "Надіслати");
+    var card = h("div", { "class": "card" }, h("h2", { style: "margin:0 0 4px" }, f.title), h("p", { "class": "hint", style: "margin:0" }, type));
+    function validate() { btn.disabled = f.fields.some(function (fd) { return fd[2] && !inputs[fd[0]].value.trim(); }); }
+    f.fields.forEach(function (fd) {
+      var id = "f_" + fd[0];
+      var inp = fd[0] === "details" ? h("textarea", { id: id }) : h("input", { type: "text", id: id });
+      inp.oninput = validate; inputs[fd[0]] = inp;
+      card.appendChild(h("label", { "for": id }, fd[1] + (fd[2] ? "" : " (необов'язково)")));
+      card.appendChild(inp);
+    });
+    card.appendChild(h("div", { "class": "note" }, "📷 Після надсилання бот у чаті попросить фото — його можна додати або пропустити."));
+    card.appendChild(btn);
+    btn.onclick = function () {
+      var out = {};
+      f.fields.forEach(function (fd) { out[fd[0]] = inputs[fd[0]].value.trim(); });
+      send({ t: "event", form: f.key, type: type, fields: out });
+    };
+    app.appendChild(card);
+    validate();
+  }
+
+  // ---------- регламент
+  var KB = null;
+  function norm(s) { return (s || "").toLowerCase().replace(/[’ʼ`]/g, "'"); }
+  VIEWS.kb = function () {
+    clear();
+    var search = h("input", { type: "search", id: "kbs", placeholder: "Наприклад: немає накладної" });
+    var list = h("div", null, h("div", { "class": "empty" }, "Завантаження…"));
+    app.appendChild(h("label", { "for": "kbs", style: "margin-top:0" }, "Пошук у регламенті"));
+    app.appendChild(search);
+    app.appendChild(list);
+    if (role !== "owner") {
+      var qt = h("textarea", { id: "qt", placeholder: "Опишіть ситуацію" });
+      var qb = h("button", { "class": "btn", type: "button", disabled: true }, "Надіслати власнику");
+      qt.oninput = function () { qb.disabled = !qt.value.trim(); };
+      qb.onclick = function () { send({ t: "question", text: qt.value.trim() }); };
+      app.appendChild(h("div", { "class": "card", style: "margin-top:14px" }, h("h2", { style: "margin-top:0" }, "Немає відповіді?"),
+        h("label", { "for": "qt" }, "Питання власнику"), qt, qb,
+        h("p", { "class": "hint" }, "Можна також просто написати питання боту в чат — він пошукає відповідь сам.")));
+    }
+    function draw() {
+      list.innerHTML = "";
+      var q = norm(search.value).trim(), words = q.split(/[^a-zа-яіїєґ0-9']+/).filter(function (w) { return w.length >= 4; }), shown = 0;
+      (KB || []).forEach(function (cat) {
+        if (role !== "owner" && cat.roles && cat.roles.length && cat.roles.indexOf(role) < 0) return;
+        var items = (cat.items || []).filter(function (it) {
+          if (!q) return true;
+          var hay = norm(it.q + " " + it.a);
+          return hay.indexOf(q) >= 0 || words.some(function (w) { return hay.indexOf(w.slice(0, 5)) >= 0; });
+        });
+        if (!items.length) return;
+        list.appendChild(h("div", { "class": "cat" }, cat.title));
+        items.forEach(function (it) { list.appendChild(h("details", null, h("summary", null, it.q), h("div", { "class": "a" }, it.a))); shown++; });
+      });
+      if (!shown) list.appendChild(h("div", { "class": "empty" }, KB ? "Нічого не знайшлося. Запитайте власника нижче." : "Не вдалося завантажити регламент. Напишіть питання боту в чат."));
+    }
+    search.oninput = draw;
+    if (KB) draw();
+    else fetch("knowledge.json?v=" + encodeURIComponent(params.get("v") || ""), { cache: "no-store" })
+      .then(function (r) { return r.json(); }).then(function (d) { KB = d.categories || []; draw(); })
+      .catch(function () { KB = null; draw(); });
+  };
+
+  // ---------- кінець зміни
+  VIEWS.shift = function () {
+    clear();
+    var ans = checklist.map(function () { return null; });
+    var btn = h("button", { "class": "btn", type: "button", disabled: true }, "Здати звіт");
+    var card = h("div", { "class": "card" }, h("h2", { style: "margin-top:0" }, "Перевір перед виходом"));
+    checklist.forEach(function (item, i) {
+      var y = h("button", { type: "button", "class": "y", "aria-pressed": "false" }, "Так");
+      var n = h("button", { type: "button", "class": "n", "aria-pressed": "false" }, "Ні");
+      function set(v) {
+        ans[i] = v; haptic();
+        y.className = "y" + (v ? " on" : ""); n.className = "n" + (v ? "" : " on");
+        y.setAttribute("aria-pressed", String(v)); n.setAttribute("aria-pressed", String(!v));
+        btn.disabled = ans.some(function (a) { return a === null; });
+      }
+      y.onclick = function () { set(true); }; n.onclick = function () { set(false); };
+      card.appendChild(h("div", { "class": "check" }, h("span", null, item), h("div", { "class": "yn", role: "group", "aria-label": item }, y, n)));
+    });
+    var pr = h("textarea", { id: "pr", placeholder: "Нестачі, розбіжності, товар із коротким терміном… або залиште порожнім" });
+    card.appendChild(h("label", { "for": "pr" }, "Проблеми за зміну"));
+    card.appendChild(pr);
+    card.appendChild(btn);
+    btn.onclick = function () { send({ t: "shift", items: checklist, ans: ans, problems: pr.value.trim() }); };
+    app.appendChild(card);
+  };
+
+  // ---------- власник: замовлення
+  function isoDate(d) { var z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); }
+  VIEWS.orders = function () {
+    clear();
+    var today = new Date(), tmr = new Date(Date.now() + 86400000);
+    var date = isoDate(tmr);
+    var dateInput = h("input", { type: "date", id: "od", value: date });
+    var chipT = h("button", { "class": "chip", type: "button", "aria-pressed": "false" }, "Сьогодні");
+    var chipM = h("button", { "class": "chip", type: "button", "aria-pressed": "true" }, "Завтра");
+    function setDate(d) { date = d; dateInput.value = d; chipT.setAttribute("aria-pressed", String(d === isoDate(today))); chipM.setAttribute("aria-pressed", String(d === isoDate(tmr))); }
+    chipT.onclick = function () { setDate(isoDate(today)); };
+    chipM.onclick = function () { setDate(isoDate(tmr)); };
+    dateInput.onchange = function () { if (dateInput.value) setDate(dateInput.value); };
+    var sup = h("input", { type: "text", id: "os", placeholder: "Наприклад: Галичина" });
+    var lines = h("textarea", { id: "ol", placeholder: "Молоко 2,5% 900 г — 20 шт\nКефір 1% — 12\nХліб Білий — 15", style: "min-height:180px" });
+    var btn = h("button", { "class": "btn", type: "button", disabled: true }, "Додати замовлення");
+    lines.oninput = function () { btn.disabled = !lines.value.trim(); };
+    btn.onclick = function () { send({ t: "o_orders", date: date, supplier: sup.value.trim(), text: lines.value }); };
+    app.appendChild(h("div", { "class": "card" },
+      h("h2", { style: "margin-top:0" }, "Замовлення для прийому"),
+      h("div", { "class": "chips" }, chipT, chipM),
+      h("label", { "for": "od" }, "Дата поставки"), dateInput,
+      h("label", { "for": "os" }, "Постачальник"), sup,
+      h("label", { "for": "ol" }, "Позиції — кожна з нового рядка: назва — кількість"), lines, btn,
+      h("p", { "class": "hint" }, "Файл Excel або CSV надішліть боту в чат або покладіть у папку orders. Товарознавці отримають список зранку.")));
+    app.appendChild(h("button", { "class": "btn light", type: "button", onclick: function () { send({ t: "o_cmd", cmd: "orders", date: date }); } }, "Подивитися замовлення на обрану дату"));
+  };
+
+  // ---------- власник: дії
+  VIEWS.actions = function () {
+    clear();
+    var g = h("div", { "class": "grid" });
+    g.appendChild(tile("📬", "Відкриті питання", "на що ще немає відповіді", function () { send({ t: "o_cmd", cmd: "open" }); }));
+    g.appendChild(tile("📊", "Звіт за тиждень", "текст і файл для Excel", function () { send({ t: "o_cmd", cmd: "report" }); }));
+    g.appendChild(tile("📋", "Таблиця оцінювання", "за поточний місяць", function () { send({ t: "o_cmd", cmd: "eval" }); }));
+    g.appendChild(tile("👥", "Працівники", "заявки й видалення", function () { send({ t: "o_cmd", cmd: "staff" }); }));
+    g.appendChild(tile("🚚", "Прийом сьогодні", "що прийнято, де розбіжності", function () { send({ t: "orders" }); }));
+    app.appendChild(g);
+    app.appendChild(h("p", { "class": "hint", style: "margin:12px 2px" }, "Результат прийде в чат бота. Щоб відповісти працівнику — Reply на його повідомлення в чаті."));
+  };
+
+  VIEWS[TABS[0][0]]();
+})();
+</script>
+</body>
+</html>
