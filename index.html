@@ -170,6 +170,9 @@
     clear();
     app.appendChild(h("button", { "class": "back", onclick: VIEWS.report }, "← Назад"));
     app.appendChild(h("h2", null, f.title + ": оберіть ситуацію"));
+    if (f.key === "delivery") {
+      app.appendChild(h("button", { "class": "opt", type: "button", style: "font-weight:700", onclick: function () { send({ t: "invoice" }); } }, "📄 Прихідна накладна — надіслати фото"));
+    }
     f.types.forEach(function (t) {
       app.appendChild(h("button", { "class": "opt", type: "button", onclick: function () { haptic(); fields(f, t); } }, t));
     });
