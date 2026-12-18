@@ -138,8 +138,9 @@
 
   // ---------- вкладки
   var TABS = role === "owner"
-    ? [["orders", "Замовлення"], ["actions", "Дії"], ["kb", "Регламент"]]
-    : [["report", "Повідомити"], ["kb", "Як зробити"], ["shift", "Кінець зміни"]];
+    ? [["orders", "Замовлення"], ["actions", "Дії"], ["kb", "Підказки"]]
+    : role === "merch" ? [["receive", "Прийом"], ["report", "Повідомити"], ["kb", "Підказки"], ["shift", "Зміна"]]
+    : [["report", "Повідомити"], ["kb", "Підказки"], ["shift", "Кінець зміни"]];
   var nav = document.getElementById("tabs");
   TABS.forEach(function (t, i) {
     nav.appendChild(h("button", { role: "tab", id: "tab-" + t[0], "aria-selected": i === 0 ? "true" : "false",
@@ -157,9 +158,6 @@
   VIEWS.report = function () {
     clear();
     var g = h("div", { "class": "grid" });
-    if (role === "merch") {
-      g.appendChild(tile("🚚", "Прийом товару", "що має прийти сьогодні — бот надішле список", function () { send({ t: "orders" }); }));
-    }
     FORMS.forEach(function (f) {
       if (f.roles.indexOf(role) < 0) return;
       g.appendChild(tile(f.ico, f.name, f.title, function () { types(f); }));
@@ -201,14 +199,25 @@
     validate();
   }
 
-  // ---------- регламент
+  // ---------- прийом товару (товарознавець)
+  VIEWS.receive = function () {
+    clear();
+    var g = h("div", { "class": "grid" });
+    g.appendChild(tile("✅", "Сьогодні", "відмітити, що приїхало", function () { send({ t: "orders" }); }));
+    g.appendChild(tile("📅", "Завтра", "що має приїхати завтра", function () { send({ t: "orders", day: "tomorrow" }); }));
+    app.appendChild(h("h2", null, "Прийом товару"));
+    app.appendChild(g);
+    app.appendChild(h("p", { "class": "hint", style: "margin:12px 2px" }, "Список прийде в чат бота. Натискайте на позицію: ✅ приїхало, ще раз — ❌ не приїхало. Потім «📨 Готово»."));
+  };
+
+  // ---------- підказки
   var KB = null;
   function norm(s) { return (s || "").toLowerCase().replace(/[’ʼ`]/g, "'"); }
   VIEWS.kb = function () {
     clear();
     var search = h("input", { type: "search", id: "kbs", placeholder: "Наприклад: немає накладної" });
     var list = h("div", null, h("div", { "class": "empty" }, "Завантаження…"));
-    app.appendChild(h("label", { "for": "kbs", style: "margin-top:0" }, "Пошук у регламенті"));
+    app.appendChild(h("label", { "for": "kbs", style: "margin-top:0" }, "Пошук у підказках"));
     app.appendChild(search);
     app.appendChild(list);
     if (role !== "owner") {
@@ -234,7 +243,7 @@
         list.appendChild(h("div", { "class": "cat" }, cat.title));
         items.forEach(function (it) { list.appendChild(h("details", null, h("summary", null, it.q), h("div", { "class": "a" }, it.a))); shown++; });
       });
-      if (!shown) list.appendChild(h("div", { "class": "empty" }, KB ? "Нічого не знайшлося. Запитайте власника нижче." : "Не вдалося завантажити регламент. Напишіть питання боту в чат."));
+      if (!shown) list.appendChild(h("div", { "class": "empty" }, KB ? "Нічого не знайшлося. Запитайте власника нижче." : "Не вдалося завантажити підказки. Напишіть питання боту в чат."));
     }
     search.oninput = draw;
     if (KB) draw();
