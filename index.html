@@ -44,6 +44,14 @@
     border: 0; border-radius: 14px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; font-size: 17px; }
   .btn.light { background: var(--bg); color: var(--text); border: 1px solid var(--line); font-size: 16px; font-weight: 600; margin-top: 10px; }
   .btn:disabled { opacity: .45; }
+  .bcrow { display: flex; gap: 8px; }
+  .bcrow input { flex: 1; min-width: 0; }
+  .scanbtn { flex: none; min-height: 46px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; }
+  .scan { position: fixed; inset: 0; z-index: 50; background: #000; display: flex; flex-direction: column; justify-content: flex-end; padding: 16px 16px 28px; }
+  .scan video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .scanframe { position: absolute; left: 8%; right: 8%; top: 34%; height: 24%; border: 3px solid #ff5a1f; border-radius: 14px; box-shadow: 0 0 0 2000px rgba(0,0,0,.45); }
+  .scanmsg { position: relative; color: #fff; text-align: center; font-weight: 600; margin-bottom: 4px; }
+  .scan .btn { position: relative; z-index: 1; }
   .back { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; padding: 6px 0; min-height: 44px; }
   .hint { color: var(--hint); font-size: 14px; margin: 6px 0 0; }
   .note { background: #fce6d4; color: #16181d; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-top: 12px; }
@@ -85,15 +93,22 @@
   document.getElementById("hk").textContent = "MaxMarket · " + ROLE_NAMES[role];
 
   var DEFAULT_CL = {
-    merch: ["Немає нерозібраних поставок", "Полиці заповнені, цінники на місці", "Склад прибраний, проходи вільні", "Холодильники: температура в нормі"],
-    seller: ["Каса здана, суми зійшлися", "Касова зона прибрана", "Кошики й візки зібрані", "Холодильники й вітрини чисті"]
+    merch: ["Всі накладні відскановані", "Полиці заповнені, цінники на місці", "Торгова зала прибрана", "Склад прибраний, проходи вільні", "Молочна, м'ясна та фруктова вітрини — доглянуті", "Холодильники включені, освітлення в них вимкнено"],
+    seller: ["Робота з ПРРО завершена", "Касова зона прибрана", "Кошики й візки зібрані", "Торгова зала прибрана", "Кавомашина пройшла очистку"]
   };
   var checklist = DEFAULT_CL[role] || [];
   try { var cl = JSON.parse(params.get("cl") || "null"); if (Array.isArray(cl) && cl.length) checklist = cl; } catch (e) {}
+  // тижневий чек товарознавця — лише в п'ятницю
+  var weekly = ["Перевірені терміни придатності на всіх полицях", "Ротація товару зроблена (старіший — уперед)",
+    "Холодильники помиті, ущільнювачі чисті", "Торговий зал: товар розкладений по місцях, немає зайвого",
+    "Фруктова вітрина прибрана", "Цінники на всіх товарах відповідають ціні в програмі",
+    "Тара й картон здані або утилізовані"];
+  try { var wk = JSON.parse(params.get("wk") || "null"); if (Array.isArray(wk) && wk.length) weekly = wk; } catch (e) {}
+  var isFriday = new Date().getDay() === 5;
 
   // Ті самі розділи й ситуації, що й у боті (bot.py → FORMS)
   var FORMS = [
-    { key: "delivery", ico: "📦", name: "Поставка", title: "Поставка", roles: ["merch", "seller"],
+    { key: "delivery", ico: "📦", name: "Поставка", title: "Накладна, нестача, брак", roles: ["merch", "seller"],
       types: ["Нестача", "Надлишок", "Брак / пошкодження", "Пересорт", "Немає накладної", "Порушена температура", "Малий залишок терміну"],
       fields: [["supplier", "Постачальник", true], ["product", "Товар", true], ["details", "Що саме сталося", false]] },
     { key: "expiry", ico: "⏳", name: "Терміни", title: "Терміни придатності", roles: ["merch", "seller"],
@@ -101,7 +116,7 @@
       fields: [["product", "Товар або холодильник", true], ["qty", "Кількість (шт або кг)", false], ["details", "Коментар", false]] },
     { key: "shelf", ico: "🏷", name: "Полиця / цінник", title: "Полиця або цінник", roles: ["merch", "seller"],
       types: ["Порожня полиця", "Немає цінника", "Ціна на касі не як на цінику", "Вагова без етикетки"],
-      fields: [["product", "Товар", true], ["details", "Де саме / коментар", false]] },
+      fields: [["barcode", "Штрихкод", false, ["Немає цінника"]], ["product", "Товар", true], ["details", "Де саме / коментар", false]] },
     { key: "po", ico: "💻", name: "Питання по ПО", title: "Проблема з програмою", roles: ["merch", "seller"],
       types: ["Каса не працює / зависла", "Не друкує чек", "Принтер цінників", "Товару немає в програмі", "Ціна в програмі неправильна", "Ваги", "Інше"],
       fields: [["details", "Що відбувається і що вже пробували", true]] }
@@ -139,7 +154,7 @@
   // ---------- вкладки
   var TABS = role === "owner"
     ? [["orders", "Замовлення"], ["actions", "Дії"], ["kb", "Підказки"]]
-    : role === "merch" ? [["receive", "Прийом"], ["report", "Повідомити"], ["kb", "Підказки"], ["shift", "Зміна"]]
+    : role === "merch" ? [["receive", "Прийом"], ["report", "Повідомити"], ["kb", "Підказки"], ["shift", "Зміна"]].concat(isFriday ? [["weekly", "Тиждень"]] : [])
     : [["report", "Повідомити"], ["kb", "Підказки"], ["shift", "Кінець зміни"]];
   var nav = document.getElementById("tabs");
   TABS.forEach(function (t, i) {
@@ -158,6 +173,7 @@
   VIEWS.report = function () {
     clear();
     var g = h("div", { "class": "grid" });
+    g.appendChild(tile("🔎", "Прайс-чекер", "ціна за штрихкодом", function () { priceView(); }));
     FORMS.forEach(function (f) {
       if (f.roles.indexOf(role) < 0) return;
       g.appendChild(tile(f.ico, f.name, f.title, function () { types(f); }));
@@ -183,23 +199,119 @@
     app.appendChild(h("button", { "class": "back", onclick: function () { types(f); } }, "← Назад"));
     var inputs = {}, btn = h("button", { "class": "btn", type: "button" }, "Надіслати");
     var card = h("div", { "class": "card" }, h("h2", { style: "margin:0 0 4px" }, f.title), h("p", { "class": "hint", style: "margin:0" }, type));
-    function validate() { btn.disabled = f.fields.some(function (fd) { return fd[2] && !inputs[fd[0]].value.trim(); }); }
-    f.fields.forEach(function (fd) {
+    var used = f.fields.filter(function (fd) { return !fd[3] || fd[3].indexOf(type) >= 0; });
+    var byCode = used.some(function (fd) { return fd[0] === "barcode"; });  // назва необов'язкова: підтягнеться за штрихкодом
+    function req(fd) { return fd[2] && !(byCode && fd[0] === "product"); }
+    function validate() {
+      btn.disabled = used.some(function (fd) { return req(fd) && !inputs[fd[0]].value.trim(); }) ||
+        (byCode && !inputs.barcode.value.trim() && !inputs.product.value.trim());
+    }
+    used.forEach(function (fd) {
       var id = "f_" + fd[0];
+      if (fd[0] === "barcode") {
+        var bc = h("input", { type: "text", id: id, inputmode: "numeric", autocomplete: "off", placeholder: "Цифри, напр. 4820…" });
+        bc.oninput = validate; inputs.barcode = bc;
+        card.appendChild(h("label", { "for": id }, "Штрихкод (необов'язково)"));
+        card.appendChild(h("div", { "class": "bcrow" }, bc, h("button", { "class": "scanbtn", type: "button",
+          onclick: function () { scanBarcode(function (code) { bc.value = code; validate(); }); } }, "📷 Сканувати")));
+        return;
+      }
       var inp = fd[0] === "details" ? h("textarea", { id: id }) : h("input", { type: "text", id: id });
       inp.oninput = validate; inputs[fd[0]] = inp;
-      card.appendChild(h("label", { "for": id }, fd[1] + (fd[2] ? "" : " (необов'язково)")));
+      card.appendChild(h("label", { "for": id }, fd[1] + (req(fd) ? "" : " (необов'язково)")));
       card.appendChild(inp);
+      if (byCode && fd[0] === "product") card.appendChild(h("p", { "class": "hint" }, "Якщо штрихкод є в довіднику — назва підставиться сама."));
     });
     card.appendChild(h("div", { "class": "note" }, "📷 Після надсилання бот у чаті попросить фото — його можна додати або пропустити."));
     card.appendChild(btn);
     btn.onclick = function () {
       var out = {};
-      f.fields.forEach(function (fd) { out[fd[0]] = inputs[fd[0]].value.trim(); });
+      used.forEach(function (fd) { out[fd[0]] = inputs[fd[0]].value.trim(); });
       send({ t: "event", form: f.key, type: type, fields: out });
     };
     app.appendChild(card);
     validate();
+  }
+
+  // ---------- прайс-чекер
+  function priceView() {
+    clear();
+    app.appendChild(h("button", { "class": "back", onclick: VIEWS.report }, "← Назад"));
+    var q = h("input", { type: "text", id: "pq", inputmode: "search", autocomplete: "off", placeholder: "Штрихкод або назва" });
+    var btn = h("button", { "class": "btn", type: "button", disabled: true }, "Перевірити ціну");
+    function go(v) { v = (v || q.value).trim(); if (v) send({ t: "price", code: v }); }
+    q.oninput = function () { btn.disabled = !q.value.trim(); };
+    btn.onclick = function () { go(); };
+    var card = h("div", { "class": "card" }, h("h2", { style: "margin:0 0 4px" }, "🔎 Прайс-чекер"),
+      h("p", { "class": "hint", style: "margin:0" }, "Скануйте штрихкод — бот одразу покаже назву й ціну з довідника."),
+      h("button", { "class": "btn", type: "button", onclick: function () { scanBarcode(function (code) { q.value = code; go(code); }); } }, "📷 Сканувати штрихкод"),
+      h("label", { "for": "pq" }, "Або введіть вручну"), q, btn);
+    app.appendChild(card);
+  }
+
+  // ---------- сканер штрихкоду з камери
+  function loadZX(cb) {
+    if (window.ZXing) return cb();
+    var sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js";
+    sc.onload = function () { cb(); }; sc.onerror = function () { cb("load"); };
+    document.head.appendChild(sc);
+  }
+  function scanBarcode(onCode) {
+    var video = h("video", { playsinline: true, muted: true, autoplay: true });
+    var msg = h("div", { "class": "scanmsg" }, "Наведіть камеру на штрихкод — він сам зчитається");
+    var close = h("button", { "class": "btn light", type: "button" }, "Скасувати");
+    var ov = h("div", { "class": "scan" }, video, h("div", { "class": "scanframe" }), msg, close);
+    document.body.appendChild(ov);
+    var stream = null, stopped = false, timer = null;
+    function stop() {
+      stopped = true; clearInterval(timer);
+      if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+      if (ov.parentNode) ov.parentNode.removeChild(ov);
+    }
+    function done(code) {
+      code = String(code || "").replace(/\D/g, "");
+      if (stopped || code.length < 8) return;
+      try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
+      stop(); onCode(code);
+    }
+    close.onclick = stop;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      msg.textContent = "Камера тут недоступна. Введіть цифри вручну."; return;
+    }
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false })
+      .then(function (st) {
+        if (stopped) { st.getTracks().forEach(function (t) { t.stop(); }); return; }
+        stream = st; video.srcObject = st; try { video.play(); } catch (e) {}
+        if ("BarcodeDetector" in window) {
+          var det = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "code_128"] });
+          timer = setInterval(function () {
+            if (video.readyState < 2) return;
+            det.detect(video).then(function (r) { if (r && r.length) done(r[0].rawValue); }).catch(function () {});
+          }, 250);
+          return;
+        }
+        loadZX(function (err) {
+          if (stopped) return;
+          if (err || !window.ZXing) { msg.textContent = "Не вдалося завантажити сканер. Введіть цифри вручну."; return; }
+          var Z = window.ZXing, hints = new Map();
+          hints.set(Z.DecodeHintType.POSSIBLE_FORMATS, [Z.BarcodeFormat.EAN_13, Z.BarcodeFormat.EAN_8, Z.BarcodeFormat.UPC_A, Z.BarcodeFormat.UPC_E, Z.BarcodeFormat.CODE_128]);
+          hints.set(Z.DecodeHintType.TRY_HARDER, true);
+          var reader = new Z.MultiFormatReader(); reader.setHints(hints);
+          var cv = document.createElement("canvas"), ctx = cv.getContext("2d");
+          timer = setInterval(function () {
+            var w = video.videoWidth, hh = video.videoHeight;
+            if (video.readyState < 2 || !w) return;
+            var sw = Math.min(w, 960), sh = Math.round(hh * sw / w);
+            cv.width = sw; cv.height = sh; ctx.drawImage(video, 0, 0, sw, sh);
+            try {
+              var bmp = new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.HTMLCanvasElementLuminanceSource(cv)));
+              done(reader.decode(bmp).getText());
+            } catch (e) {}
+          }, 300);
+        });
+      })
+      .catch(function () { msg.textContent = "Немає доступу до камери. Дозвольте камеру для Telegram у налаштуваннях телефону або введіть цифри вручну."; });
   }
 
   // ---------- прийом товару (товарознавець)
@@ -257,11 +369,15 @@
   };
 
   // ---------- кінець зміни
-  VIEWS.shift = function () {
+  VIEWS.shift = function () { checkView(checklist, "Перевір перед виходом", "shift", "Проблеми за зміну",
+    "Нестачі, розбіжності, товар із коротким терміном… або залиште порожнім"); };
+  VIEWS.weekly = function () { checkView(weekly, "📋 Тижневий чек — п'ятниця", "weekly", "Що потребує уваги",
+    "Що не вдалося зробити або треба докупити… або залиште порожнім"); };
+  function checkView(checklist, title, kind, prLabel, prHint) {
     clear();
     var ans = checklist.map(function () { return null; });
     var btn = h("button", { "class": "btn", type: "button", disabled: true }, "Здати звіт");
-    var card = h("div", { "class": "card" }, h("h2", { style: "margin-top:0" }, "Перевір перед виходом"));
+    var card = h("div", { "class": "card" }, h("h2", { style: "margin-top:0" }, title));
     checklist.forEach(function (item, i) {
       var y = h("button", { type: "button", "class": "y", "aria-pressed": "false" }, "Так");
       var n = h("button", { type: "button", "class": "n", "aria-pressed": "false" }, "Ні");
@@ -272,15 +388,18 @@
         btn.disabled = ans.some(function (a) { return a === null; });
       }
       y.onclick = function () { set(true); }; n.onclick = function () { set(false); };
-      card.appendChild(h("div", { "class": "check" }, h("span", null, item), h("div", { "class": "yn", role: "group", "aria-label": item }, y, n)));
+      var many = /вітрини — доглянуті/i.test(item), photo = many || /кавомашин|фруктова вітрина/i.test(item);
+      card.appendChild(h("div", { "class": "check" }, h("span", null, item, photo ? h("small", { "class": "hint", style: "display:block;margin:2px 0 0" },
+        many ? "📷 після «Так» бот попросить 3 фото вітрин (з 20:00)" : "📷 після «Так» бот попросить фото") : null),
+        h("div", { "class": "yn", role: "group", "aria-label": item }, y, n)));
     });
-    var pr = h("textarea", { id: "pr", placeholder: "Нестачі, розбіжності, товар із коротким терміном… або залиште порожнім" });
-    card.appendChild(h("label", { "for": "pr" }, "Проблеми за зміну"));
+    var pr = h("textarea", { id: "pr", placeholder: prHint });
+    card.appendChild(h("label", { "for": "pr" }, prLabel));
     card.appendChild(pr);
     card.appendChild(btn);
-    btn.onclick = function () { send({ t: "shift", items: checklist, ans: ans, problems: pr.value.trim() }); };
+    btn.onclick = function () { send({ t: kind, items: checklist, ans: ans, problems: pr.value.trim() }); };
     app.appendChild(card);
-  };
+  }
 
   // ---------- власник: замовлення
   function isoDate(d) { var z = new Date(d.getTime() - d.getTimezoneOffset() * 60000); return z.toISOString().slice(0, 10); }
