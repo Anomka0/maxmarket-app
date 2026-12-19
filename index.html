@@ -153,6 +153,10 @@
 
   // ---------- режим «з сервера магазину»: живі запити замість sendData (додаток не закривається)
   var API = !!(tg && tg.initData) && location.protocol === "https:" && !/github\.io$/i.test(location.hostname);
+  if (!API && location.protocol === "https:" && !/github\.io$/i.test(location.hostname)) {
+    document.getElementById("app").insertAdjacentElement("beforebegin", h("div", { "class": "note", style: "margin:10px 12px 0" },
+      "ℹ️ Щоб додаток працював з фото й не закривався, відкривайте його кнопкою «MaxMarket» зліва від поля повідомлення в чаті бота."));
+  }
   function apiCall(path, body) {
     return fetch("api/" + path, { method: "POST", headers: { "Content-Type": "application/json", "X-Init-Data": tg.initData },
       body: JSON.stringify(body || {}) }).then(function (r) {
