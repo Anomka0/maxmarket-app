@@ -52,6 +52,17 @@
   .scanframe { position: absolute; left: 8%; right: 8%; top: 34%; height: 24%; border: 3px solid #ff5a1f; border-radius: 14px; box-shadow: 0 0 0 2000px rgba(0,0,0,.45); }
   .scanmsg { position: relative; color: #fff; text-align: center; font-weight: 600; margin-bottom: 4px; }
   .scan .btn { position: relative; z-index: 1; }
+  .thumbs { display: flex; gap: 10px; flex-wrap: wrap; margin: 8px 0; }
+  .thumb { position: relative; width: 78px; height: 78px; }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); }
+  .thumb button { position: absolute; top: -8px; right: -8px; width: 28px; height: 28px; border-radius: 14px; border: 0; background: #b03a2e; color: #fff; font-weight: 700; font-size: 16px; }
+  .toast { position: fixed; left: 12px; right: 12px; bottom: 16px; z-index: 60; background: #1f3a5f; color: #fff; padding: 13px 15px; border-radius: 12px; font-weight: 600; box-shadow: 0 6px 24px rgba(0,0,0,.25); }
+  .toast.bad { background: #b03a2e; }
+  .res { margin-top: 12px; }
+  .res .it { padding: 10px 0; border-top: 1px solid var(--line); }
+  .res .it b { display: block; }
+  .res .pr { font-size: 20px; font-weight: 800; color: var(--accent); }
+  .sugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .back { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; padding: 6px 0; min-height: 44px; }
   .hint { color: var(--hint); font-size: 14px; margin: 6px 0 0; }
   .note { background: #fce6d4; color: #16181d; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-top: 12px; }
@@ -139,7 +150,62 @@
     return n;
   }
   function haptic() { try { tg.HapticFeedback.selectionChanged(); } catch (e) {} }
+
+  // ---------- режим «з сервера магазину»: живі запити замість sendData (додаток не закривається)
+  var API = !!(tg && tg.initData) && location.protocol === "https:" && !/github\.io$/i.test(location.hostname);
+  function apiCall(path, body) {
+    return fetch("api/" + path, { method: "POST", headers: { "Content-Type": "application/json", "X-Init-Data": tg.initData },
+      body: JSON.stringify(body || {}) }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) throw new Error(j.error || "Помилка сервера, спробуйте ще раз"); return j; });
+    });
+  }
+  var toastEl = null, toastT = null;
+  function toast(msg, bad) {
+    if (!toastEl) { toastEl = h("div", { "class": "toast", role: "status", "aria-live": "polite" }); document.body.appendChild(toastEl); }
+    toastEl.className = "toast" + (bad ? " bad" : ""); toastEl.textContent = msg; toastEl.style.display = "block";
+    try { tg.HapticFeedback.notificationOccurred(bad ? "error" : "success"); } catch (e) {}
+    clearTimeout(toastT); toastT = setTimeout(function () { toastEl.style.display = "none"; }, bad ? 6000 : 4000);
+  }
+  function busy(btn, on, text) { if (!btn) return; if (on) { btn.dataset.t = btn.textContent; btn.textContent = text || "Надсилаю…"; btn.disabled = true; } else { btn.textContent = btn.dataset.t || btn.textContent; btn.disabled = false; } }
+  function shrink(file, cb) {
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var w = img.naturalWidth, hh = img.naturalHeight, k = Math.min(1, 1600 / Math.max(w, hh));
+      var c = document.createElement("canvas"); c.width = Math.round(w * k); c.height = Math.round(hh * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url);
+      cb(c.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); cb(null); };
+    img.src = url;
+  }
+  function photoPicker(label, max, onchange) {
+    var list = [], thumbs = h("div", { "class": "thumbs" });
+    var inp = h("input", { type: "file", accept: "image/*", capture: "environment", style: "display:none" });
+    var add = h("button", { "class": "btn light", type: "button" }, "📷 " + label);
+    add.onclick = function () { inp.value = ""; inp.click(); };
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0]; if (!f) return;
+      inp.value = "";
+      busy(add, true, "Обробляю фото…");
+      shrink(f, function (d) { busy(add, false); if (d) { list.push(d); draw(); } else toast("Не вдалося прочитати фото", true); });
+    };
+    function draw() {
+      thumbs.innerHTML = "";
+      list.forEach(function (d, i) {
+        thumbs.appendChild(h("div", { "class": "thumb" }, h("img", { src: d, alt: "Фото " + (i + 1) }),
+          h("button", { type: "button", "aria-label": "Видалити фото " + (i + 1), onclick: function () { list.splice(i, 1); draw(); } }, "×")));
+      });
+      add.style.display = list.length >= max ? "none" : "";
+      if (onchange) onchange();
+    }
+    return { el: h("div", null, thumbs, add, inp), list: list, reset: function () { list.length = 0; draw(); } };
+  }
+
   function send(obj) {
+    if (API) {
+      apiCall("send", { p: obj }).then(function (r) { toast(r.msg || "✓ Готово"); }).catch(function (e) { toast(e.message, true); });
+      return;
+    }
     var data = JSON.stringify(obj);
     if (tg && tg.sendData && tg.initDataUnsafe && tg.initDataUnsafe.user) { tg.sendData(data); return; }
     if (tg && tg.sendData) { try { tg.sendData(data); return; } catch (e) {} }
@@ -188,7 +254,7 @@
     app.appendChild(h("button", { "class": "back", onclick: VIEWS.report }, "← Назад"));
     app.appendChild(h("h2", null, f.title + ": оберіть ситуацію"));
     if (f.key === "delivery") {
-      app.appendChild(h("button", { "class": "opt", type: "button", style: "font-weight:700", onclick: function () { send({ t: "invoice" }); } }, "📄 Прихідна накладна — надіслати фото"));
+      app.appendChild(h("button", { "class": "opt", type: "button", style: "font-weight:700", onclick: function () { if (API) invoiceView(f); else send({ t: "invoice" }); } }, "📄 Прихідна накладна — надіслати фото"));
     }
     f.types.forEach(function (t) {
       app.appendChild(h("button", { "class": "opt", type: "button", onclick: function () { haptic(); fields(f, t); } }, t));
@@ -223,12 +289,17 @@
       card.appendChild(inp);
       if (byCode && fd[0] === "product") card.appendChild(h("p", { "class": "hint" }, "Якщо штрихкод є в довіднику — назва підставиться сама."));
     });
-    card.appendChild(h("div", { "class": "note" }, "📷 Після надсилання бот у чаті попросить фото — його можна додати або пропустити."));
+    var pk = API ? photoPicker("Додати фото (необов'язково)", 2) : null;
+    if (pk) { card.appendChild(h("label", null, "Фото")); card.appendChild(pk.el); }
+    else card.appendChild(h("div", { "class": "note" }, "📷 Після надсилання бот у чаті попросить фото — його можна додати або пропустити."));
     card.appendChild(btn);
     btn.onclick = function () {
       var out = {};
       used.forEach(function (fd) { out[fd[0]] = inputs[fd[0]].value.trim(); });
-      send({ t: "event", form: f.key, type: type, fields: out });
+      if (!API) { send({ t: "event", form: f.key, type: type, fields: out }); return; }
+      busy(btn, true);
+      apiCall("event2", { form: f.key, type: type, fields: out, images: pk.list }).then(function (r) { toast(r.msg); VIEWS.report(); })
+        .catch(function (e) { busy(btn, false); toast(e.message, true); });
     };
     app.appendChild(card);
     validate();
@@ -250,11 +321,72 @@
       chips.appendChild(c);
     });
     prod.oninput = validate; wt.oninput = validate;
-    btn.onclick = function () { send({ t: "writeoff", product: prod.value.trim(), weight: wt.value.trim(), reason: reason }); };
+    if (!API) {
+      btn.onclick = function () { send({ t: "writeoff", product: prod.value.trim(), weight: wt.value.trim(), reason: reason }); };
+      app.appendChild(h("div", { "class": "card" }, h("h2", { style: "margin:0 0 4px" }, "🍎 Списання фруктів / овочів"),
+        h("p", { "class": "hint", style: "margin:0" }, "Заповніть і натисніть «Далі» — бот у чаті попросить фото товару на вазі."),
+        h("label", { "for": "wp" }, "Товар"), prod, h("label", { "for": "ww" }, "Вага, кг (як на табло)"), wt,
+        h("label", null, "Причина"), chips, btn));
+      return;
+    }
+    var code = "", sugg = h("div", { "class": "sugg" }), qt = null;
+    var pk = photoPicker("Сфотографувати товар на вазі", 1, function () { validate2(); });
+    function validate2() { btn.disabled = !pk.list.length || !prod.value.trim() || !/\d/.test(wt.value) || !reason; }
+    validate = validate2;
+    prod.oninput = function () {
+      code = ""; validate2(); clearTimeout(qt);
+      var v = prod.value.trim(); if (v.length < 2) { sugg.innerHTML = ""; return; }
+      qt = setTimeout(function () {
+        apiCall("produce", { q: v }).then(function (r) {
+          sugg.innerHTML = "";
+          (r.items || []).forEach(function (it) {
+            sugg.appendChild(h("button", { "class": "chip", type: "button", "aria-pressed": "false",
+              onclick: function () { prod.value = it.name; code = it.code; sugg.innerHTML = ""; validate2(); } }, it.name));
+          });
+        }).catch(function () {});
+      }, 300);
+    };
+    wt.oninput = validate2;
+    btn.textContent = "Записати списання";
+    btn.onclick = function () {
+      busy(btn, true);
+      apiCall("writeoff", { product: prod.value.trim(), code: code, weight: wt.value.trim(), reason: reason, image: pk.list[0] })
+        .then(function (r) { toast(r.msg); writeoffView(); }).catch(function (e) { busy(btn, false); validate2(); toast(e.message, true); });
+    };
     app.appendChild(h("div", { "class": "card" }, h("h2", { style: "margin:0 0 4px" }, "🍎 Списання фруктів / овочів"),
-      h("p", { "class": "hint", style: "margin:0" }, "Заповніть і натисніть «Далі» — бот у чаті попросить фото товару на вазі."),
-      h("label", { "for": "wp" }, "Товар"), prod, h("label", { "for": "ww" }, "Вага, кг (як на табло)"), wt,
+      h("label", null, "Фото товару на вазі (видно цифри)"), pk.el,
+      h("label", { "for": "wp" }, "Товар"), prod, sugg, h("label", { "for": "ww" }, "Вага, кг (як на табло)"), wt,
       h("label", null, "Причина"), chips, btn));
+    validate2();
+  }
+
+  // ---------- прихідна накладна (з сервера: фото прямо в додатку)
+  function invoiceView(f) {
+    clear();
+    app.appendChild(h("button", { "class": "back", onclick: function () { types(f); } }, "← Назад"));
+    var chosen = "", exact = false, chips = h("div", { "class": "chips" }, h("span", { "class": "hint" }, "Завантаження…"));
+    var other = h("input", { type: "text", id: "io", autocomplete: "off", placeholder: "Або напишіть назву, напр. Якобс" });
+    var btn = h("button", { "class": "btn", type: "button", disabled: true }, "Зберегти накладну");
+    var pk = photoPicker("Сфотографувати сторінку", 10, validate);
+    function validate() { btn.disabled = !pk.list.length || !(chosen || other.value.trim()); }
+    other.oninput = function () { chosen = ""; exact = false; [].forEach.call(chips.children, function (x) { x.setAttribute && x.setAttribute("aria-pressed", "false"); }); validate(); };
+    apiCall("invoice_suppliers").then(function (r) {
+      chips.innerHTML = "";
+      (r.items || []).forEach(function (it) {
+        var c = h("button", { "class": "chip", type: "button", "aria-pressed": "false" }, it.name);
+        c.onclick = function () { chosen = it.full; exact = true; other.value = ""; [].forEach.call(chips.children, function (x) { x.setAttribute("aria-pressed", x === c ? "true" : "false"); }); validate(); };
+        chips.appendChild(c);
+      });
+      if (!(r.items || []).length) chips.appendChild(h("span", { "class": "hint" }, "Сьогодні замовлень немає — напишіть назву нижче."));
+    }).catch(function () { chips.innerHTML = ""; });
+    btn.onclick = function () {
+      busy(btn, true, "Зберігаю…");
+      apiCall("invoice", { images: pk.list, supplier: chosen || other.value.trim(), exact: exact })
+        .then(function (r) { toast(r.msg); types(f); }).catch(function (e) { busy(btn, false); validate(); toast(e.message, true); });
+    };
+    app.appendChild(h("div", { "class": "card" }, h("h2", { style: "margin:0 0 4px" }, "📄 Прихідна накладна"),
+      h("p", { "class": "hint", style: "margin:0" }, "Кілька сторінок — фотографуйте по черзі."),
+      pk.el, h("label", null, "Постачальник"), chips, other, btn));
   }
 
   // ---------- прайс-чекер
@@ -263,13 +395,28 @@
     app.appendChild(h("button", { "class": "back", onclick: role === "owner" ? VIEWS.actions : VIEWS.report }, "← Назад"));
     var q = h("input", { type: "text", id: "pq", inputmode: "search", autocomplete: "off", placeholder: "Штрихкод або назва" });
     var btn = h("button", { "class": "btn", type: "button", disabled: true }, "Перевірити ціну");
-    function go(v) { v = (v || q.value).trim(); if (v) send({ t: "price", code: v }); }
+    var res = h("div", { "class": "res", "aria-live": "polite" });
+    function go(v) {
+      v = (v || q.value).trim(); if (!v) return;
+      if (!API) { send({ t: "price", code: v }); return; }
+      res.innerHTML = ""; res.appendChild(h("div", { "class": "hint" }, "Шукаю…"));
+      apiCall("price", { q: v }).then(function (r) {
+        res.innerHTML = "";
+        if (!r.catalog) { res.appendChild(h("div", { "class": "note" }, "Довідник товарів ще не завантажено.")); return; }
+        if (!(r.items || []).length) { res.appendChild(h("div", { "class": "note" }, "Нічого не знайдено: " + v)); return; }
+        r.items.forEach(function (it) {
+          res.appendChild(h("div", { "class": "it" }, h("b", null, it.name), h("span", { "class": "pr" }, it.price || "ціни немає"),
+            it.code ? h("div", { "class": "hint" }, "Штрихкод: " + it.code) : null));
+        });
+        try { tg.HapticFeedback.notificationOccurred("success"); } catch (e) {}
+      }).catch(function (e) { res.innerHTML = ""; toast(e.message, true); });
+    }
     q.oninput = function () { btn.disabled = !q.value.trim(); };
     btn.onclick = function () { go(); };
     var card = h("div", { "class": "card" }, h("h2", { style: "margin:0 0 4px" }, "🔎 Прайс-чекер"),
       h("p", { "class": "hint", style: "margin:0" }, "Скануйте штрихкод — бот одразу покаже назву й ціну з довідника."),
       h("button", { "class": "btn", type: "button", onclick: function () { scanBarcode(function (code) { q.value = code; go(code); }); } }, "📷 Сканувати штрихкод"),
-      h("label", { "for": "pq" }, "Або введіть вручну"), q, btn);
+      h("label", { "for": "pq" }, "Або введіть вручну"), q, btn, res);
     app.appendChild(card);
   }
 
@@ -401,6 +548,15 @@
     clear();
     var ans = checklist.map(function () { return null; });
     var btn = h("button", { "class": "btn", type: "button", disabled: true }, "Здати звіт");
+    var rules = checklist.map(function (item) {
+      var many = /вітрини — доглянуті/i.test(item);
+      return { n: many ? 3 : (/кавомашин|фруктова вітрина/i.test(item) ? 1 : 0), labels: [], early: false };
+    }), pks = {};
+    function ready() {
+      return !ans.some(function (a) { return a === null; }) && (!API || checklist.every(function (_, i) {
+        return !ans[i] || !rules[i].n || (pks[i] && pks[i].list.length >= rules[i].n && !rules[i].early);
+      }));
+    }
     var card = h("div", { "class": "card" }, h("h2", { style: "margin-top:0" }, title));
     checklist.forEach(function (item, i) {
       var y = h("button", { type: "button", "class": "y", "aria-pressed": "false" }, "Так");
@@ -409,19 +565,38 @@
         ans[i] = v; haptic();
         y.className = "y" + (v ? " on" : ""); n.className = "n" + (v ? "" : " on");
         y.setAttribute("aria-pressed", String(v)); n.setAttribute("aria-pressed", String(!v));
-        btn.disabled = ans.some(function (a) { return a === null; });
+        btn.disabled = !ready();
+        if (box) box.style.display = v ? "" : "none";
+      }
+      var box = null;
+      if (API && rules[i].n) {
+        pks[i] = photoPicker(rules[i].n > 1 ? "Фото (" + rules[i].n + " шт.)" : "Фото", rules[i].n, function () { btn.disabled = !ready(); });
+        box = h("div", { style: "display:none;margin:0 0 10px" }, pks[i].el);
       }
       y.onclick = function () { set(true); }; n.onclick = function () { set(false); };
       var many = /вітрини — доглянуті/i.test(item), photo = many || /кавомашин|фруктова вітрина/i.test(item);
       card.appendChild(h("div", { "class": "check" }, h("span", null, item, photo ? h("small", { "class": "hint", style: "display:block;margin:2px 0 0" },
-        many ? "📷 після «Так» бот попросить 3 фото вітрин (з 20:00)" : "📷 після «Так» бот попросить фото") : null),
+        API ? (many ? "📷 після «Так» — 3 фото: молочна, м'ясна, фруктова (з 20:00)" : "📷 після «Так» — фото")
+            : (many ? "📷 після «Так» бот попросить 3 фото вітрин (з 20:00)" : "📷 після «Так» бот попросить фото")) : null),
         h("div", { "class": "yn", role: "group", "aria-label": item }, y, n)));
+      if (box) card.appendChild(box);
     });
+    if (API) apiCall("photo_rules", { items: checklist }).then(function (r) {
+      (r.rules || []).forEach(function (x, i) { if (rules[i] && rules[i].n === x.n) rules[i].early = x.early; });
+      btn.disabled = !ready();
+      if ((r.rules || []).some(function (x) { return x.early; })) card.insertBefore(h("div", { "class": "note" }, "⏰ Фото вітрин приймаються з " + r.from + " — звіт можна здати після цього часу."), card.children[1]);
+    }).catch(function () {});
     var pr = h("textarea", { id: "pr", placeholder: prHint });
     card.appendChild(h("label", { "for": "pr" }, prLabel));
     card.appendChild(pr);
     card.appendChild(btn);
-    btn.onclick = function () { send({ t: kind, items: checklist, ans: ans, problems: pr.value.trim() }); };
+    btn.onclick = function () {
+      if (!API) { send({ t: kind, items: checklist, ans: ans, problems: pr.value.trim() }); return; }
+      var photos = {}; Object.keys(pks).forEach(function (i) { if (ans[i]) photos[i] = pks[i].list; });
+      busy(btn, true);
+      apiCall("shift2", { kind: kind, items: checklist, ans: ans, problems: pr.value.trim(), photos: photos })
+        .then(function (r) { toast(r.msg); VIEWS[kind](); }).catch(function (e) { busy(btn, false); btn.disabled = !ready(); toast(e.message, true); });
+    };
     app.appendChild(card);
   }
 
