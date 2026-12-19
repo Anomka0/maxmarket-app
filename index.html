@@ -236,7 +236,7 @@
   // ---------- прайс-чекер
   function priceView() {
     clear();
-    app.appendChild(h("button", { "class": "back", onclick: VIEWS.report }, "← Назад"));
+    app.appendChild(h("button", { "class": "back", onclick: role === "owner" ? VIEWS.actions : VIEWS.report }, "← Назад"));
     var q = h("input", { type: "text", id: "pq", inputmode: "search", autocomplete: "off", placeholder: "Штрихкод або назва" });
     var btn = h("button", { "class": "btn", type: "button", disabled: true }, "Перевірити ціну");
     function go(v) { v = (v || q.value).trim(); if (v) send({ t: "price", code: v }); }
@@ -470,6 +470,7 @@
     g.appendChild(tile("👥", "Працівники", "заявки й видалення", function () { send({ t: "o_cmd", cmd: "staff" }); }));
     g.appendChild(tile("🚚", "Прийом сьогодні", "що прийнято, де розбіжності", function () { send({ t: "orders" }); }));
     g.appendChild(tile("💰", "Оплати", "додати оплату постачальнику", function () { VIEWS.payments(); }));
+    g.appendChild(tile("🔎", "Прайс-чекер", "ціна за штрихкодом", function () { priceView(); }));
     app.appendChild(g);
     app.appendChild(h("p", { "class": "hint", style: "margin:12px 2px" }, "Результат прийде в чат бота. Щоб відповісти працівнику — Reply на його повідомлення в чаті."));
   };
