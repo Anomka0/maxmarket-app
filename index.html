@@ -63,6 +63,16 @@
   .res .it b { display: block; }
   .res .pr { display: inline-block; margin-top: 6px; padding: 6px 16px; border-radius: 12px; background: #1f3a5f; color: #fff; font-size: 32px; font-weight: 800; line-height: 1.2; }
   .sugg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+  .pos { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; min-height: 48px; padding: 8px 10px; margin: 6px 0;
+         border: 1px solid var(--line); border-radius: 12px; background: transparent; color: inherit; font: inherit; }
+  .pos .mk { font-size: 22px; flex: none; }
+  .pos.ok { border-color: #2e7d4f; } .pos.no { border-color: #b03a2e; }
+  .row2 { display: flex; gap: 8px; } .row2 .btn { flex: 1; }
+  .st { font-weight: 700; margin: 6px 0; }
+  .pay { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .pay .btn { width: auto; min-height: 40px; padding: 0 14px; margin: 0; white-space: nowrap; flex: none; }
+  .ans { background: rgba(46,125,79,.12); border-radius: 10px; padding: 8px 10px; margin-top: 6px; white-space: pre-wrap; }
   .back { border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; padding: 6px 0; min-height: 44px; }
   .hint { color: var(--hint); font-size: 14px; margin: 6px 0 0; }
   .note { background: #fce6d4; color: #16181d; border-radius: 12px; padding: 10px 12px; font-size: 14px; margin-top: 12px; }
@@ -253,7 +263,7 @@
     app.appendChild(g);
   };
 
-  function types(f) {
+  function types(f, pre) {
     clear();
     app.appendChild(h("button", { "class": "back", onclick: VIEWS.report }, "← Назад"));
     app.appendChild(h("h2", null, f.title + ": оберіть ситуацію"));
@@ -261,11 +271,11 @@
       app.appendChild(h("button", { "class": "opt", type: "button", style: "font-weight:700", onclick: function () { if (API) invoiceView(f); else send({ t: "invoice" }); } }, "📄 Прихідна накладна — надіслати фото"));
     }
     f.types.forEach(function (t) {
-      app.appendChild(h("button", { "class": "opt", type: "button", onclick: function () { haptic(); fields(f, t); } }, t));
+      app.appendChild(h("button", { "class": "opt", type: "button", onclick: function () { haptic(); fields(f, t, pre); } }, t));
     });
   }
 
-  function fields(f, type) {
+  function fields(f, type, pre) {
     clear();
     app.appendChild(h("button", { "class": "back", onclick: function () { types(f); } }, "← Назад"));
     var inputs = {}, btn = h("button", { "class": "btn", type: "button" }, "Надіслати");
@@ -288,6 +298,7 @@
         return;
       }
       var inp = fd[0] === "details" ? h("textarea", { id: id }) : h("input", { type: "text", id: id });
+      if (pre && pre[fd[0]]) inp.value = pre[fd[0]];
       inp.oninput = validate; inputs[fd[0]] = inp;
       card.appendChild(h("label", { "for": id }, fd[1] + (req(fd) ? "" : " (необов'язково)")));
       card.appendChild(inp);
@@ -491,6 +502,7 @@
 
   // ---------- прийом товару (товарознавець)
   VIEWS.receive = function () {
+    if (API) return recvView("today");
     clear();
     var g = h("div", { "class": "grid" });
     g.appendChild(tile("✅", "Сьогодні", "відмітити, що приїхало", function () { send({ t: "orders" }); }));
@@ -500,6 +512,93 @@
     app.appendChild(g);
     app.appendChild(h("p", { "class": "hint", style: "margin:12px 2px" }, "Список прийде в чат бота. Натискайте на позицію: ✅ приїхало, ще раз — ❌ не приїхало. Потім «📨 Готово»."));
   };
+
+  // ---------- прийом / оплати / сигнали (з сервера)
+  function recvSeg(active) {
+    var seg = h("div", { "class": "seg", role: "tablist" });
+    [["today", "✅ Сьогодні"], ["tomorrow", "📅 Завтра"], ["pays", "💰 Оплати"], ["signals", "🏷 Сигнали"]].forEach(function (x) {
+      seg.appendChild(h("button", { "class": "chip", type: "button", "aria-pressed": x[0] === active ? "true" : "false",
+        onclick: function () { haptic(); if (x[0] === "pays") paysView(); else if (x[0] === "signals") signalsView(); else recvView(x[0]); } }, x[1]));
+    });
+    return seg;
+  }
+  var MK = { "null": "⬜", "1": "✅", "0": "❌" };
+  function recvView(day) {
+    clear();
+    app.appendChild(recvSeg(day));
+    var box = h("div", null, h("div", { "class": "hint" }, "Завантаження…"));
+    app.appendChild(box);
+    apiCall("recv", { day: day }).then(function (r) {
+      box.innerHTML = "";
+      if (!r.suppliers.length) { box.appendChild(h("div", { "class": "empty" }, "На " + r.date_text + " замовлень немає.")); return; }
+      box.appendChild(h("p", { "class": "hint", style: "margin:0 2px 8px" }, r.today ? "Натискайте на позицію: ✅ приїхало → ❌ не приїхало → ⬜. Потім «📨 Готово»." : "Що приїде " + r.date_text + ":"));
+      r.suppliers.forEach(function (s) { box.appendChild(supCard(s, r.today)); });
+    }).catch(function (e) { box.innerHTML = ""; toast(e.message, true); });
+  }
+  function supCard(s, today) {
+    var card = h("div", { "class": "card" }, h("h2", { style: "margin:0 0 6px" }, "🚚 " + s.name));
+    var open = today && s.status === "expected";
+    s.items.forEach(function (it, n) {
+      var b = h("button", { type: "button", "class": "pos" + (it.arrived === 1 ? " ok" : it.arrived === 0 ? " no" : ""), disabled: !open },
+        h("span", { "class": "mk", "aria-hidden": "true" }, open || it.arrived !== null ? MK[String(it.arrived)] : "•"), h("span", null, (n + 1) + ". " + it.name + " — " + it.qty));
+      if (open) b.onclick = function () {
+        haptic();
+        apiCall("recv_item", { id: it.id }).then(function (r) {
+          it.arrived = r.arrived; b.className = "pos" + (r.arrived === 1 ? " ok" : r.arrived === 0 ? " no" : ""); b.firstChild.textContent = MK[String(r.arrived)];
+        }).catch(function (e) { toast(e.message, true); });
+      };
+      card.appendChild(b);
+    });
+    if (s.status === "received") card.appendChild(h("div", { "class": "st" }, "✅ Прийнято повністю" + (s.who ? ": " + s.who : "")));
+    if (s.status === "issue") card.appendChild(h("div", { "class": "st" }, "⚠️ Прийнято з розбіжностями" + (s.who ? ": " + s.who : "")));
+    if (open) {
+      var all = h("button", { "class": "btn light", type: "button" }, "✅ Все прийшло");
+      var fin = h("button", { "class": "btn", type: "button" }, "📨 Готово");
+      all.onclick = function () { apiCall("recv_all", { supplier: s.supplier }).then(function () { recvView("today"); }).catch(function (e) { toast(e.message, true); }); };
+      fin.onclick = function () { busy(fin, true); apiCall("recv_finish", { supplier: s.supplier }).then(function (r) { toast(r.msg); recvView("today"); }).catch(function (e) { busy(fin, false); toast(e.message, true); }); };
+      card.appendChild(h("div", { "class": "row2" }, all, fin));
+      card.appendChild(h("button", { "class": "btn light", type: "button", onclick: function () {
+        var f = FORMS.filter(function (x) { return x.key === "delivery"; })[0]; types(f, { supplier: s.supplier }); } }, "⚠️ Кількість або якість не та"));
+    }
+    s.pays.forEach(function (p) { card.appendChild(payRow(p)); });
+    return card;
+  }
+  function payRow(p) {
+    var row = h("div", { "class": "pay" }, h("div", null, h("b", null, "💰 " + p.amount), " — " + p.name, p.comment ? h("div", { "class": "hint" }, p.comment) : null,
+      p.paid ? h("div", { "class": "hint" }, "✅ оплатив " + p.paid_by + " " + p.paid_ts) : null));
+    if (!p.paid) {
+      var b = h("button", { "class": "btn", type: "button" }, "✅ Оплачено");
+      b.onclick = function () { busy(b, true); apiCall("pay_done", { id: p.id }).then(function (r) { toast(r.msg); b.parentNode.replaceChild(h("span", null, "✅"), b); }).catch(function (e) { busy(b, false); toast(e.message, true); }); };
+      row.appendChild(b);
+    }
+    return row;
+  }
+  function paysView() {
+    clear(); app.appendChild(recvSeg("pays"));
+    var card = h("div", { "class": "card" }, h("div", { "class": "hint" }, "Завантаження…"));
+    app.appendChild(card);
+    apiCall("pays").then(function (r) {
+      card.innerHTML = ""; card.appendChild(h("h2", { style: "margin:0 0 6px" }, "💰 Оплати на " + r.date_text));
+      if (!r.items.length) card.appendChild(h("div", { "class": "empty" }, "Сьогодні оплат немає."));
+      r.items.forEach(function (p) { card.appendChild(payRow(p)); });
+    }).catch(function (e) { toast(e.message, true); });
+  }
+  function signalsView() {
+    clear(); app.appendChild(recvSeg("signals"));
+    var box = h("div", null, h("div", { "class": "hint" }, "Завантаження…"));
+    app.appendChild(box);
+    apiCall("signals2").then(function (r) {
+      box.innerHTML = "";
+      if (!r.items.length) { box.appendChild(h("div", { "class": "empty" }, "Невиконаних сигналів немає 👍")); return; }
+      r.items.forEach(function (s) {
+        var b = h("button", { "class": "btn", type: "button" }, "✅ Виконано");
+        var card = h("div", { "class": "card" }, h("b", null, s.icon + " " + s.type), h("div", null, [s.product, s.details].filter(Boolean).join(" — ")),
+          h("div", { "class": "hint" }, "Від: " + s.who + ", " + s.ts.slice(5)), b);
+        b.onclick = function () { busy(b, true); apiCall("signal_done2", { id: s.id }).then(function (r) { toast(r.msg); card.remove(); }).catch(function (e) { busy(b, false); toast(e.message, true); }); };
+        box.appendChild(card);
+      });
+    }).catch(function (e) { toast(e.message, true); });
+  }
 
   // ---------- підказки
   var KB = null;
@@ -515,9 +614,15 @@
       var qt = h("textarea", { id: "qt", placeholder: "Опишіть ситуацію" });
       var qb = h("button", { "class": "btn", type: "button", disabled: true }, "Надіслати власнику");
       qt.oninput = function () { qb.disabled = !qt.value.trim(); };
-      qb.onclick = function () { send({ t: "question", text: qt.value.trim() }); };
+      var qpk = API ? photoPicker("Додати фото (необов'язково)", 1) : null;
+      qb.onclick = function () {
+        if (!API) { send({ t: "question", text: qt.value.trim() }); return; }
+        busy(qb, true);
+        apiCall("ask", { text: qt.value.trim(), image: qpk.list[0] || null }).then(function (r) { toast(r.msg); VIEWS.kb(); })
+          .catch(function (e) { busy(qb, false); toast(e.message, true); });
+      };
       app.appendChild(h("div", { "class": "card", style: "margin-top:14px" }, h("h2", { style: "margin-top:0" }, "Немає відповіді?"),
-        h("label", { "for": "qt" }, "Питання власнику"), qt, qb,
+        h("label", { "for": "qt" }, "Питання власнику"), qt, qpk ? qpk.el : null, qb,
         h("p", { "class": "hint" }, "Можна також просто написати питання боту в чат — він пошукає відповідь сам.")));
     }
     function draw() {
@@ -537,6 +642,22 @@
       if (!shown) list.appendChild(h("div", { "class": "empty" }, KB ? "Нічого не знайшлося. Запитайте власника нижче." : "Не вдалося завантажити підказки. Напишіть питання боту в чат."));
     }
     search.oninput = draw;
+    if (API && role !== "owner") {
+      var mine = h("div", { "class": "card", style: "margin-top:14px" }, h("h2", { style: "margin-top:0" }, "💬 Мої питання"), h("div", { "class": "hint" }, "Завантаження…"));
+      app.appendChild(mine);
+      apiCall("mine2").then(function (r) {
+        mine.lastChild.remove();
+        if (!r.questions.length && !r.events.length) mine.appendChild(h("div", { "class": "hint" }, "За останні 30 днів питань не було."));
+        r.questions.forEach(function (q) {
+          mine.appendChild(h("div", { style: "padding:8px 0;border-top:1px solid var(--line)" }, h("div", { "class": "hint" }, q.ts.slice(5)), h("div", null, q.text),
+            q.answer ? h("div", { "class": "ans" }, "Відповідь: " + q.answer) : h("div", { "class": "hint" }, "⏳ Ще без відповіді")));
+        });
+        r.events.forEach(function (ev) {
+          mine.appendChild(h("div", { style: "padding:8px 0;border-top:1px solid var(--line)" }, h("div", { "class": "hint" }, ev.ts.slice(5) + " · " + ev.type),
+            h("div", null, [ev.product, ev.details].filter(Boolean).join(" — ")), h("div", { "class": "ans" }, "Відповідь: " + ev.owner_note)));
+        });
+      }).catch(function () { mine.lastChild.textContent = "Не вдалося завантажити."; });
+    }
     if (KB) draw();
     else fetch("knowledge.json?v=" + encodeURIComponent(params.get("v") || ""), { cache: "no-store" })
       .then(function (r) { return r.json(); }).then(function (d) { KB = d.categories || []; draw(); })
