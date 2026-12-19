@@ -174,6 +174,7 @@
     clear();
     var g = h("div", { "class": "grid" });
     g.appendChild(tile("🔎", "Прайс-чекер", "ціна за штрихкодом", function () { priceView(); }));
+    if (role === "merch") g.appendChild(tile("🍎", "Списання", "фрукти й овочі — фото ваги", function () { writeoffView(); }));
     FORMS.forEach(function (f) {
       if (f.roles.indexOf(role) < 0) return;
       g.appendChild(tile(f.ico, f.name, f.title, function () { types(f); }));
@@ -231,6 +232,29 @@
     };
     app.appendChild(card);
     validate();
+  }
+
+  // ---------- списання фруктів і овочів
+  function writeoffView() {
+    clear();
+    app.appendChild(h("button", { "class": "back", onclick: VIEWS.report }, "← Назад"));
+    var reasons = ["Гниль / псування", "Пошкоджений", "Пересохлий / зів'ялий", "Інше"], reason = "";
+    var prod = h("input", { type: "text", id: "wp", autocomplete: "off", placeholder: "Напр. Банани" });
+    var wt = h("input", { type: "text", id: "ww", inputmode: "decimal", autocomplete: "off", placeholder: "Напр. 1,250" });
+    var btn = h("button", { "class": "btn", type: "button", disabled: true }, "Далі — фото ваги в чаті");
+    var chips = h("div", { "class": "chips" });
+    function validate() { btn.disabled = !prod.value.trim() || !/\d/.test(wt.value) || !reason; }
+    reasons.forEach(function (r) {
+      var c = h("button", { "class": "chip", type: "button", "aria-pressed": "false" }, r);
+      c.onclick = function () { reason = r; [].forEach.call(chips.children, function (x) { x.setAttribute("aria-pressed", x === c ? "true" : "false"); }); validate(); };
+      chips.appendChild(c);
+    });
+    prod.oninput = validate; wt.oninput = validate;
+    btn.onclick = function () { send({ t: "writeoff", product: prod.value.trim(), weight: wt.value.trim(), reason: reason }); };
+    app.appendChild(h("div", { "class": "card" }, h("h2", { style: "margin:0 0 4px" }, "🍎 Списання фруктів / овочів"),
+      h("p", { "class": "hint", style: "margin:0" }, "Заповніть і натисніть «Далі» — бот у чаті попросить фото товару на вазі."),
+      h("label", { "for": "wp" }, "Товар"), prod, h("label", { "for": "ww" }, "Вага, кг (як на табло)"), wt,
+      h("label", null, "Причина"), chips, btn));
   }
 
   // ---------- прайс-чекер
@@ -471,6 +495,7 @@
     g.appendChild(tile("🚚", "Прийом сьогодні", "що прийнято, де розбіжності", function () { send({ t: "orders" }); }));
     g.appendChild(tile("💰", "Оплати", "додати оплату постачальнику", function () { VIEWS.payments(); }));
     g.appendChild(tile("🔎", "Прайс-чекер", "ціна за штрихкодом", function () { priceView(); }));
+    g.appendChild(tile("🍎", "Списання сьогодні", "фрукти й овочі + документ", function () { send({ t: "o_cmd", cmd: "writeoffs" }); }));
     app.appendChild(g);
     app.appendChild(h("p", { "class": "hint", style: "margin:12px 2px" }, "Результат прийде в чат бота. Щоб відповісти працівнику — Reply на його повідомлення в чаті."));
   };
