@@ -137,7 +137,7 @@
       fields: [["product", "Товар або холодильник", true], ["qty", "Кількість (шт або кг)", false], ["details", "Коментар", false]] },
     { key: "shelf", ico: "🏷", name: "Полиця / цінник", title: "Полиця або цінник", roles: ["merch", "seller"],
       types: ["Порожня полиця", "Немає цінника", "Ціна на касі не як на цінику", "Вагова без етикетки"],
-      fields: [["barcode", "Штрихкод", false, ["Немає цінника"]], ["product", "Товар", true], ["details", "Де саме / коментар", false]] },
+      fields: [["barcode", "Штрихкод", false, ["Немає цінника", "Ціна на касі не як на цінику"]], ["product", "Товар", true], ["details", "Де саме / коментар", false, null, ["Ціна на касі не як на цінику"]]] },
     { key: "po", ico: "💻", name: "Питання по ПО", title: "Проблема з програмою", roles: ["merch", "seller"],
       types: ["Каса не працює / зависла", "Не друкує чек", "Принтер цінників", "Товару немає в програмі", "Ціна в програмі неправильна", "Ваги", "Інше"],
       fields: [["details", "Що відбувається і що вже пробували", true]] }
@@ -280,7 +280,7 @@
     app.appendChild(h("button", { "class": "back", onclick: function () { types(f); } }, "← Назад"));
     var inputs = {}, btn = h("button", { "class": "btn", type: "button" }, "Надіслати");
     var card = h("div", { "class": "card" }, h("h2", { style: "margin:0 0 4px" }, f.title), h("p", { "class": "hint", style: "margin:0" }, type));
-    var used = f.fields.filter(function (fd) { return !fd[3] || fd[3].indexOf(type) >= 0; });
+    var used = f.fields.filter(function (fd) { return (!fd[3] || fd[3].indexOf(type) >= 0) && !(fd[4] && fd[4].indexOf(type) >= 0); });
     var byCode = used.some(function (fd) { return fd[0] === "barcode"; });  // назва необов'язкова: підтягнеться за штрихкодом
     function req(fd) { return fd[2] && !(byCode && fd[0] === "product"); }
     function validate() {
